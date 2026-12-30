@@ -5,7 +5,7 @@ const require = createRequire(import.meta.url)
 const { DatabaseSync } = require('node:sqlite')
 const { schema } = require('../src/backend/schema.cjs')
 const { createAdapter } = require('../src/backend/db-adapter.cjs')
-const { applyBackup } = require('../src/backend/backup-merge.cjs')
+const { applyBackup, readBackupFile } = require('../src/backend/backup-merge.cjs')
 
 function makeDb() {
   const db = new DatabaseSync(':memory:')
@@ -48,6 +48,16 @@ function makeBackup(updatedAt = '2026-09-25 09:00:00', total = 10) {
 describe('backup restore strategies', () => {
   let db
   beforeEach(() => { db = makeDb() })
+
+  test('restores a JSON backup larger than the vocabulary import limit', async () => {
+    const backup = makeBackup()
+    backup.vocabularies[0].description = 'x'.repeat(26 * 1024 * 1024)
+    const file = new File([JSON.stringify(backup)], 'large.json')
+    const parsed = await readBackupFile(file)
+    await applyBackup(createAdapter(db), parsed, 'replace')
+    const row = db.prepare('SELECT MAX(length(description)) AS size FROM vocabularies').get()
+    expect(row.size).toBe(backup.vocabularies[0].description.length)
+  })
 
   test('replace wipes local data and restores the backup', async () => {
     await applyBackup(createAdapter(db), makeBackup(), 'replace')

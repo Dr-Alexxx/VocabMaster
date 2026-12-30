@@ -1,6 +1,7 @@
 const { schema } = require('./schema.cjs')
 
 const additions = {
+  daily_statistics: { test_new_count: "INTEGER NOT NULL DEFAULT 0", test_review_count: "INTEGER NOT NULL DEFAULT 0" },
   words: { roots: "TEXT NOT NULL DEFAULT ''", word_family: "TEXT NOT NULL DEFAULT '[]'", collocations: "TEXT NOT NULL DEFAULT '[]'", content_source: "TEXT NOT NULL DEFAULT ''", content_license: "TEXT NOT NULL DEFAULT ''" },
   learning_records: { algorithm: "TEXT NOT NULL DEFAULT 'sm2'", fsrs_card: 'TEXT', sm2_snapshot: 'TEXT' },
   study_history: { session_mode: "TEXT NOT NULL DEFAULT ''", algorithm: "TEXT NOT NULL DEFAULT 'sm2'", algorithm_version: "TEXT NOT NULL DEFAULT '1'", algorithm_params: "TEXT NOT NULL DEFAULT '{}'", mistake_reason: "TEXT NOT NULL DEFAULT ''" }

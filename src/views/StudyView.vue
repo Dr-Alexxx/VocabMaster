@@ -41,6 +41,7 @@
         <div v-if="words.length && selectedMode === 'test'" class="test-report">
           <b>{{ testResult.grade }} · {{ testResult.percent }}%</b>
           <p>答对 {{ sessionStats.correct }} / {{ sessionStats.total }} 题 · {{ testResult.label }}</p>
+          <p>测试会更新答过的词的复习日期，今日计划额度单独计算。</p>
         </div>
         <div v-if="words.length" class="completion-stats">
           <div><b>{{ sessionStats.total }}</b><span>完成题目</span></div>
@@ -66,7 +67,7 @@
         </div>
         <button v-if="!revealed" class="primary-btn reveal-btn" @click="revealCard">显示答案 <span>Space</span></button>
         <div v-if="!revealed" class="study-actions">
-          <button class="text-btn" :disabled="submitting" @click="skip"><SkipForward :size="17" />稍后再学</button>
+          <button class="text-btn" :disabled="!canSkip" @click="skip"><SkipForward :size="17" />稍后再学</button>
           <button class="text-btn" :disabled="submitting" @click="toggleFavorite"><Star :size="17" :fill="currentWord.is_favorited ? 'currentColor' : 'none'" />{{ currentWord.is_favorited ? '已收藏' : '收藏' }}</button>
         </div>
       </section>
@@ -86,7 +87,7 @@
           <button v-if="speech.manual" class="icon-btn" title="朗读 (P)" @click="speak"><Volume2 :size="19" /></button>
         </div>
         <div v-if="!feedback" class="study-actions">
-          <button class="text-btn" :disabled="submitting" @click="skip"><SkipForward :size="17" />稍后再学</button>
+          <button class="text-btn" :disabled="!canSkip" @click="skip"><SkipForward :size="17" />稍后再学</button>
           <button class="text-btn" :disabled="submitting" @click="toggleFavorite"><Star :size="17" :fill="currentWord.is_favorited ? 'currentColor' : 'none'" />{{ currentWord.is_favorited ? '已收藏' : '收藏' }}</button>
         </div>
       </section>
@@ -101,7 +102,7 @@
           </button>
         </div>
         <div v-if="!feedback" class="study-actions">
-          <button class="text-btn" :disabled="submitting" @click="skip"><SkipForward :size="17" />稍后再学</button>
+          <button class="text-btn" :disabled="!canSkip" @click="skip"><SkipForward :size="17" />稍后再学</button>
           <button class="text-btn" :disabled="submitting" @click="toggleFavorite"><Star :size="17" :fill="currentWord.is_favorited ? 'currentColor' : 'none'" />{{ currentWord.is_favorited ? '已收藏' : '收藏' }}</button>
         </div>
       </section>
@@ -129,7 +130,7 @@ import MistakeReasonPicker from '@/components/MistakeReasonPicker.vue'
 import { refreshReminders } from '@/services/reminders.js'
 import { api } from '@/services/api.js'
 import { calculateQuality, spellingFeedback } from '@/algorithms/anki.js'
-import { choiceShortcutIndex, speechPolicy, spellingEnterAction, testGrade } from '@/algorithms/study-interaction.js'
+import { canSkipQuestion, choiceShortcutIndex, speechPolicy, spellingEnterAction, testGrade } from '@/algorithms/study-interaction.js'
 import { useSettingsStore } from '@/stores/settings.js'
 import { useToast } from '@/composables/useToast.js'
 import { useSpeech } from '@/composables/useSpeech.js'
@@ -169,6 +170,10 @@ const sessionStats = ref({ total: 0, correct: 0, duration: 0, newWords: 0, revie
 const wrongWords = ref([])
 const wrongWordIds = ref([])
 let backButtonListener = null
+const canSkip = computed(() => canSkipQuestion({
+  submitting: submitting.value, feedback: feedback.value,
+  index: currentIndex.value, count: words.value.length
+}))
 const currentWord = computed(() => words.value[currentIndex.value] || null)
 const immersive = computed(() => sessionActive.value || completed.value)
 const currentMode = computed(() => modes.value[currentIndex.value] || selectedMode.value)
@@ -215,6 +220,7 @@ function prepareQuestion() {
   if (currentMode.value === 'spelling') nextTick(() => spellingInput.value?.focus())
 }
 async function startSession() {
+  if (loading.value) return
   loading.value = true
   try {
     const plan = await api.dailyPlan({ ...settings.values, tagId: tagId.value, mistakeReason: mistakeReason.value, newWordOverride: newWordOverride.value }, selectedMode.value === 'test' ? 'test' : source.value)
@@ -237,7 +243,7 @@ async function submit(quality) {
   try {
     const result = await api.submitAnswer({ wordId: currentWord.value.id, quality, mode: currentMode.value, sessionMode: selectedMode.value, timeSpent: elapsed, reset: source.value === 'consolidate', options: { ...settings.reviewOptions } })
     sessionStats.value.total += 1
-    if (currentWord.value.queue_type === 'new') sessionStats.value.newWords += 1
+    if (result.wasNew) sessionStats.value.newWords += 1
     else sessionStats.value.reviewed += 1
     if (quality >= 3) sessionStats.value.correct += 1
     else {
@@ -302,19 +308,26 @@ function nextWord() {
   currentIndex.value += 1; prepareQuestion()
 }
 function skip() {
-  if (submitting.value || words.value.length <= 1) return
+  if (!canSkip.value) return
   const word = words.value.splice(currentIndex.value, 1)[0]; const mode = modes.value.splice(currentIndex.value, 1)[0]
-  words.value.push(word); modes.value.push(mode); if (currentIndex.value >= words.value.length) currentIndex.value = 0; prepareQuestion()
+  words.value.push(word); modes.value.push(mode); prepareQuestion()
 }
+const pendingFavorites = new Set()
 async function toggleFavorite() {
-  const previous = currentWord.value.is_favorited
-  currentWord.value.is_favorited = !previous
+  const word = currentWord.value
+  if (!word || pendingFavorites.has(word.id)) return
+  const previous = word.is_favorited
+  const favorited = !previous
+  pendingFavorites.add(word.id)
+  word.is_favorited = favorited
   try {
-    await api.updateWord(currentWord.value.id, { is_favorited: currentWord.value.is_favorited })
-    toast.success(currentWord.value.is_favorited ? '已加入收藏' : '已取消收藏')
+    await api.updateWord(word.id, { is_favorited: favorited })
+    toast.success(favorited ? '已加入收藏' : '已取消收藏')
   } catch (error) {
-    currentWord.value.is_favorited = previous
+    word.is_favorited = previous
     toast.error(error.message)
+  } finally {
+    pendingFavorites.delete(word.id)
   }
 }
 function updateCurrent(updated) { Object.assign(currentWord.value, updated) }

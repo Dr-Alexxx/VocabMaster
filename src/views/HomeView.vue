@@ -103,6 +103,7 @@ const searching = ref(false)
 const selectedWord = ref(null)
 const drawerOpen = ref(false)
 let searchTimer
+let searchRequest = 0
 
 const dateText = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' }).format(new Date())
 const todayAccuracy = computed(() => dashboard.value.todayTotal ? Math.round(dashboard.value.todayCorrect / dashboard.value.todayTotal * 100) : 0)
@@ -156,15 +157,23 @@ function statusLabel(status) { return ({ new: '新词', learning: '学习中', r
 function formatMinutes(seconds) { const minutes = Math.round((seconds || 0) / 60); return minutes < 60 ? `${minutes} 分钟` : `${Math.floor(minutes / 60)} 小时 ${minutes % 60} 分` }
 function scheduleSearch() {
   clearTimeout(searchTimer)
-  if (!query.value.trim()) { results.value = []; return }
-  searching.value = true
+  const request = ++searchRequest
+  const keyword = query.value.trim()
+  results.value = []
+  searching.value = Boolean(keyword)
+  if (!keyword) return
   searchTimer = window.setTimeout(async () => {
-    try { results.value = await api.searchWords(query.value) }
-    catch (error) { toast.error(error.message) }
-    finally { searching.value = false }
+    try {
+      const matches = await api.searchWords(keyword)
+      if (request === searchRequest) results.value = matches
+    } catch (error) {
+      if (request === searchRequest) toast.error(error.message)
+    } finally {
+      if (request === searchRequest) searching.value = false
+    }
   }, 180)
 }
-function clearSearch() { query.value = ''; results.value = [] }
+function clearSearch() { query.value = ''; scheduleSearch() }
 watch(() => [settings.loaded, settings.values.adaptivePlan, settings.values.dailyNewLimit, settings.values.goalDeadline], load)
 onMounted(load)
 onActivated(load)

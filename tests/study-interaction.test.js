@@ -1,7 +1,15 @@
 import { describe, expect, test } from 'vitest'
-import { choiceShortcutIndex, speechPolicy, spellingEnterAction, testGrade } from '../src/algorithms/study-interaction.js'
+import { canSkipQuestion, choiceShortcutIndex, speechPolicy, spellingEnterAction, testGrade } from '../src/algorithms/study-interaction.js'
 
 describe('study keyboard interactions', () => {
+  test('only unanswered questions with a following question can be requeued', () => {
+    const question = { index: 0, count: 2, submitting: false, feedback: null }
+    expect(canSkipQuestion(question)).toBe(true)
+    expect(canSkipQuestion({ ...question, submitting: true })).toBe(false)
+    expect(canSkipQuestion({ ...question, feedback: { recorded: true } })).toBe(false)
+    expect(canSkipQuestion({ ...question, index: 1 })).toBe(false)
+  })
+
   test('submits a non-empty spelling answer on the first Enter', () => {
     expect(spellingEnterAction({ hasAnswer: true, hasFeedback: false, feedbackRecorded: false, submitting: false })).toBe('submit')
   })

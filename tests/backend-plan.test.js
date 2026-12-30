@@ -27,6 +27,27 @@ describe('study plan service', () => {
     expect(plan.newCount).toBe(2)
     expect(plan.words).toHaveLength(3)
   })
+  test('disabling cross-vocabulary dedup counts and queues each entry', async () => {
+    await adapter.run("INSERT INTO vocabularies (id, name, type, is_active) VALUES (2, 'Custom', 'custom', 1)")
+    await adapter.run("INSERT INTO words (id, vocabulary_id, word, definition) VALUES (20, 2, 'ability', '[]')")
+    await adapter.run("INSERT INTO words (id, vocabulary_id, word, definition) VALUES (21, 2, 'abandon', '[]')")
+    const settings = { dailyNewLimit: 10, dailyReviewLimit: 10 }
+    const deduped = await backend.buildPlan(settings)
+    const separate = await backend.buildPlan({ ...settings, enableCrossVocabDedup: false })
+    expect(deduped.words.filter((word) => word.queue_type === 'new').map((word) => word.id)).toEqual([11, 12])
+    expect(separate.words.filter((word) => word.queue_type === 'new').map((word) => word.id)).toEqual([11, 12, 20, 21])
+  })
+  test('test answers leave daily plan quotas available', async () => {
+    const settings = { dailyNewLimit: 2, dailyReviewLimit: 1 }
+    const first = await backend.submitAnswer({ wordId: 11, quality: 4, mode: 'choice', sessionMode: 'test' })
+    const repeat = await backend.submitAnswer({ wordId: 11, quality: 4, mode: 'choice', sessionMode: 'test' })
+    expect(first.wasNew).toBe(true)
+    expect(repeat.wasNew).toBe(false)
+    expect(await backend.getPlanPreview(settings)).toMatchObject({ learnedToday: 0, newCount: 1, reviewCount: 1 })
+    expect(await adapter.get('SELECT new_words_count, review_count, total_count FROM daily_statistics')).toEqual({
+      new_words_count: 1, review_count: 1, total_count: 2
+    })
+  })
   test('goal deadline drives the daily quota', async () => {
     const plan = await backend.buildPlan({ dailyNewLimit: 2, dailyReviewLimit: 10, goalDeadline: '2026-10-07' }, 'daily')
     expect(plan.goal).toEqual({ quota: 1, daysLeft: 10, feasible: true })

@@ -1,3 +1,7 @@
+export function canSkipQuestion({ submitting, feedback, index, count }) {
+  return !submitting && !feedback && index < count - 1
+}
+
 export function spellingEnterAction({ hasAnswer, hasFeedback, feedbackRecorded, submitting }) {
   if (submitting) return 'wait'
   if (hasFeedback) return feedbackRecorded ? 'next' : 'wait'

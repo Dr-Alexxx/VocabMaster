@@ -1,7 +1,7 @@
 import { CapacitorSQLite, SQLiteConnection } from '@capacitor-community/sqlite'
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem'
 import { Share } from '@capacitor/share'
-import { validateBackup } from '@/backend/backup-merge.cjs'
+import { readBackupFile } from '@/backend/backup-merge.cjs'
 import { migrateDatabase } from '@/backend/migrations.cjs'
 
 const sqlite = new SQLiteConnection(CapacitorSQLite)
@@ -204,9 +204,7 @@ export const capacitorApi = {
   previewBackup: async () => {
     const file = await chooseFile('.json')
     if (!file) return null
-    const bytes = await readFile(file)
-    const data = JSON.parse(new TextDecoder('utf-8').decode(bytes))
-    validateBackup(data)
+    const data = await readBackupFile(file)
     const id = token(); backupCache.set(id, data)
     setTimeout(() => backupCache.delete(id), 15 * 60 * 1000)
     return { token: id, filename: file.name, version: data.version, exportedAt: data.exported_at,

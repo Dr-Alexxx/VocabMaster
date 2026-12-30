@@ -55,9 +55,9 @@ describe('read-only backend', () => {
   test('filters history by range and groups mixed sessions without losing actual question mode', async () => {
     await adapter.run("INSERT INTO learning_records (id, word_id, is_learned) VALUES (1, 10, 1)")
     await adapter.run(`INSERT INTO study_history (word_id, learning_record_id, study_mode, session_mode, quality, is_correct, studied_at)
-      VALUES (10, 1, 'choice', 'mixed', 5, 1, datetime('now','localtime'))`)
+      VALUES (10, 1, 'choice', 'mixed', 5, 1, datetime('2026-09-28 12:00:00','-6 days','utc'))`)
     await adapter.run(`INSERT INTO study_history (word_id, learning_record_id, study_mode, session_mode, quality, is_correct, studied_at)
-      VALUES (10, 1, 'spelling', '', 0, 0, datetime('now','localtime','-8 days'))`)
+      VALUES (10, 1, 'spelling', '', 0, 0, datetime('2026-09-28 12:00:00','-7 days','utc'))`)
     const recent = await backend.getStatistics(7)
     const all = await backend.getStatistics('all')
     expect(recent.modes).toEqual([{ mode: 'mixed', total: 1, correct: 1, time: 0 }])

@@ -52,14 +52,14 @@ function createFeatures(adapter, todayKey) {
     const due = (await adapter.get(`SELECT COUNT(*) count FROM learning_records lr
       JOIN words w ON w.id = lr.word_id JOIN vocabularies v ON v.id = w.vocabulary_id
       WHERE v.is_active = 1 AND lr.is_learned = 1 AND lr.next_review_date <= ?`, [today])).count
-    const remaining = (await adapter.get(`SELECT COUNT(DISTINCT lower(w.word)) count FROM words w
+    const remaining = (await adapter.get(`SELECT COUNT(${settings.enableCrossVocabDedup === false ? '*' : 'DISTINCT lower(w.word)'}) count FROM words w
       JOIN vocabularies v ON v.id = w.vocabulary_id LEFT JOIN learning_records lr ON lr.word_id = w.id
       WHERE v.is_active = 1 AND COALESCE(lr.is_learned,0) = 0 ${settings.enableCrossVocabDedup === false ? '' : `AND NOT EXISTS (
         SELECT 1 FROM words same JOIN learning_records known ON known.word_id = same.id WHERE lower(same.word) = lower(w.word) AND known.is_learned = 1)`}`)).count
     const limit = Math.max(0, Math.min(200, Math.round(Number(settings.dailyNewLimit ?? 20))))
     const reviewLimit = Math.max(0, Math.min(500, Math.round(Number(settings.dailyReviewLimit ?? 100))))
-    const recordedHistory = await adapter.all(`SELECT p.*, COALESCE(s.new_words_count,0) new_words_count,
-      COALESCE(s.review_count,0) review_count, COALESCE(s.total_count,0) total_count, COALESCE(s.study_time,0) study_time
+    const recordedHistory = await adapter.all(`SELECT p.*, COALESCE(s.new_words_count - s.test_new_count,0) new_words_count,
+      COALESCE(s.review_count - s.test_review_count,0) review_count, COALESCE(s.total_count,0) total_count, COALESCE(s.study_time,0) study_time
       FROM daily_plans p LEFT JOIN daily_statistics s ON s.date = p.date WHERE p.date >= ? AND p.date < ? ORDER BY p.date`,
     [addLocalDays(new Date(`${today}T12:00:00`), -7), today])
     const lastEarlierPlan = await adapter.get('SELECT * FROM daily_plans WHERE date < ? ORDER BY date DESC LIMIT 1', [addLocalDays(new Date(`${today}T12:00:00`), -7)])
@@ -73,13 +73,14 @@ function createFeatures(adapter, todayKey) {
     }
     const adaptive = settings.adaptivePlan ? recommendNewWords({ limit, due, reviewLimit, history }) : { quota: limit, reason: '使用固定每日上限', completionRate: null }
     const todayStats = await adapter.get('SELECT * FROM daily_statistics WHERE date = ?', [today]) || {}
-    const learnedToday = Number(todayStats.new_words_count || 0)
+    const learnedToday = Math.max(0, Number(todayStats.new_words_count || 0) - Number(todayStats.test_new_count || 0))
+    const reviewedToday = Math.max(0, Number(todayStats.review_count || 0) - Number(todayStats.test_review_count || 0))
     const goal = planDailyNewQuota({ remainingWords: remaining + learnedToday, deadlineKey: settings.goalDeadline || null, todayKey: today, baseLimit: limit, maxLimit: Math.max(1, limit) })
     const idealQuota = settings.goalDeadline ? goal.quota : limit
     const quota = Math.min(limit, adaptive.quota, idealQuota)
     const requested = settings.newWordOverride == null ? quota : Math.max(0, Math.min(limit, Math.round(Number(settings.newWordOverride) || 0)))
     const newCount = Math.min(remaining, Math.max(0, requested - learnedToday))
-    const reviewCount = Math.min(due, Math.max(0, reviewLimit - Number(todayStats.review_count || 0)))
+    const reviewCount = Math.min(due, Math.max(0, reviewLimit - reviewedToday))
     return { due, remaining, newCount, reviewCount, dailyQuota: requested, learnedToday, goal, adaptive,
       reason: adaptive.reason, deadlineFeasible: !settings.goalDeadline || (goal.feasible && quota >= goal.quota) }
   }

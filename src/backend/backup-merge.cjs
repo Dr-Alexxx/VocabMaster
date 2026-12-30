@@ -15,7 +15,7 @@ async function replaceAll(adapter, data) {
     learning_records: ['id', 'word_id', 'easiness_factor', 'interval', 'repetitions', 'status', 'next_review_date', 'last_review_date', 'is_learned', 'first_learned_at', 'created_at', 'updated_at', 'algorithm', 'fsrs_card', 'sm2_snapshot'],
     study_history: ['id', 'word_id', 'learning_record_id', 'study_mode', 'session_mode', 'quality', 'time_spent', 'is_correct', 'studied_at', 'algorithm', 'algorithm_version', 'algorithm_params', 'mistake_reason'],
     mistake_book: ['id', 'word_id', 'mistake_count', 'last_mistake_at', 'last_mode', 'is_frequent', 'created_at'],
-    daily_statistics: ['id', 'date', 'new_words_count', 'review_count', 'correct_count', 'total_count', 'study_time', 'created_at'],
+    daily_statistics: ['id', 'date', 'new_words_count', 'review_count', 'test_new_count', 'test_review_count', 'correct_count', 'total_count', 'study_time', 'created_at'],
     user_settings: ['id', 'key', 'value', 'updated_at'],
     tags: ['id', 'name'], word_tags: ['word_id', 'tag_id'], daily_plans: ['date', 'planned_new', 'planned_review']
   }
@@ -31,7 +31,7 @@ async function replaceAll(adapter, data) {
       }
       await adapter.run(insert, fields.map((field) => field === 'session_mode'
         ? (row.session_mode || row.study_mode || 'flashcard')
-        : row[field] ?? ({ algorithm: 'sm2', algorithm_version: '1', algorithm_params: '{}', mistake_reason: '', roots: '', word_family: '[]', collocations: '[]', content_source: '', content_license: '' }[field] ?? null)))
+        : row[field] ?? ({ algorithm: 'sm2', algorithm_version: '1', algorithm_params: '{}', mistake_reason: '', test_new_count: 0, test_review_count: 0, roots: '', word_family: '[]', collocations: '[]', content_source: '', content_license: '' }[field] ?? null)))
       added += 1
     }
   }
@@ -142,16 +142,16 @@ async function combine(adapter, data, mergeUpdates) {
     }
   }
 
-  const insertDaily = `INSERT INTO daily_statistics (date, new_words_count, review_count, correct_count, total_count, study_time, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))`
-  const updateDaily = `UPDATE daily_statistics SET new_words_count = ?, review_count = ?, correct_count = ?, total_count = ?, study_time = ? WHERE date = ?`
+  const insertDaily = `INSERT INTO daily_statistics (date, new_words_count, review_count, test_new_count, test_review_count, correct_count, total_count, study_time, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))`
+  const updateDaily = `UPDATE daily_statistics SET new_words_count = ?, review_count = ?, test_new_count = ?, test_review_count = ?, correct_count = ?, total_count = ?, study_time = ? WHERE date = ?`
   for (const row of data.daily_statistics || []) {
     const local = await adapter.get('SELECT * FROM daily_statistics WHERE date = ?', [row.date])
     if (!local) {
-      await adapter.run(insertDaily, [row.date, row.new_words_count ?? 0, row.review_count ?? 0, row.correct_count ?? 0, row.total_count ?? 0, row.study_time ?? 0, row.created_at ?? null])
+      await adapter.run(insertDaily, [row.date, row.new_words_count ?? 0, row.review_count ?? 0, row.test_new_count ?? 0, row.test_review_count ?? 0, row.correct_count ?? 0, row.total_count ?? 0, row.study_time ?? 0, row.created_at ?? null])
       counts.added += 1
     } else if (mergeUpdates && Number(row.total_count || 0) > Number(local.total_count || 0)) {
-      await adapter.run(updateDaily, [row.new_words_count ?? 0, row.review_count ?? 0, row.correct_count ?? 0, row.total_count ?? 0, row.study_time ?? 0, row.date])
+      await adapter.run(updateDaily, [row.new_words_count ?? 0, row.review_count ?? 0, row.test_new_count ?? 0, row.test_review_count ?? 0, row.correct_count ?? 0, row.total_count ?? 0, row.study_time ?? 0, row.date])
       counts.updated += 1
     }
   }
@@ -211,4 +211,10 @@ function validateBackup(data) {
   }
 }
 
-module.exports = { applyBackup, validateBackup }
+async function readBackupFile(file) {
+  const data = JSON.parse(await file.text())
+  validateBackup(data)
+  return data
+}
+
+module.exports = { applyBackup, validateBackup, readBackupFile }

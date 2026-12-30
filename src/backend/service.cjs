@@ -169,12 +169,13 @@ function createBackend(adapter, {
   async function getStatistics(days = 30) {
     const allTime = days === 'all'
     const range = allTime ? null : boundedInt(days, 7, 365, 30)
-    const rangeParams = allTime ? [] : [`-${range - 1} days`]
+    const today = todayKey()
+    const rangeParams = allTime ? [] : [addLocalDays(new Date(`${today}T12:00:00`), 1 - range)]
     const daily = await adapter.all(allTime
       ? 'SELECT * FROM daily_statistics ORDER BY date'
-      : "SELECT * FROM daily_statistics WHERE date >= date('now','localtime', ?) ORDER BY date", rangeParams)
-    const heatmap = await adapter.all("SELECT * FROM daily_statistics WHERE date >= date('now','localtime', '-125 days') ORDER BY date")
-    const historyFilter = allTime ? '' : "WHERE date(studied_at, 'localtime') >= date('now','localtime', ?)"
+      : "SELECT * FROM daily_statistics WHERE date >= ? ORDER BY date", rangeParams)
+    const heatmap = await adapter.all('SELECT * FROM daily_statistics WHERE date >= ? ORDER BY date', [addLocalDays(new Date(`${today}T12:00:00`), -125)])
+    const historyFilter = allTime ? '' : "WHERE date(studied_at, 'localtime') >= ?"
     const modes = await adapter.all(`
       SELECT COALESCE(NULLIF(session_mode, ''), study_mode) mode, COUNT(*) total,
         SUM(is_correct) correct, SUM(time_spent) time
@@ -197,7 +198,7 @@ function createBackend(adapter, {
     `)).map(hydrateWord)
     const totals = await adapter.get(`SELECT COALESCE(SUM(total_count),0) total, COALESCE(SUM(correct_count),0) correct,
       COALESCE(SUM(study_time),0) time, COALESCE(SUM(new_words_count),0) learned FROM daily_statistics
-      ${allTime ? '' : "WHERE date >= date('now','localtime', ?)"}`, rangeParams)
+      ${allTime ? '' : "WHERE date >= ?"}`, rangeParams)
     const reasons = await adapter.all(`SELECT mistake_reason reason, COUNT(*) total FROM study_history
       ${historyFilter || 'WHERE 1=1'} AND is_correct = 0 AND mistake_reason <> '' GROUP BY mistake_reason`, rangeParams)
     const reasonTrend = await adapter.all(`SELECT date(studied_at,'localtime') date, mistake_reason reason, COUNT(*) total FROM study_history
@@ -310,13 +311,16 @@ function createBackend(adapter, {
           is_frequent = CASE WHEN mistake_count + 1 >= 3 THEN 1 ELSE 0 END
       `, [wordId, mode])
       await adapter.run(`
-        INSERT INTO daily_statistics (date, new_words_count, review_count, correct_count, total_count, study_time)
-        VALUES (?, ?, ?, ?, 1, ?)
+        INSERT INTO daily_statistics (date, new_words_count, review_count, correct_count, total_count, study_time, test_new_count, test_review_count)
+        VALUES (?, ?, ?, ?, 1, ?, ?, ?)
         ON CONFLICT(date) DO UPDATE SET new_words_count = new_words_count + excluded.new_words_count,
           review_count = review_count + excluded.review_count, correct_count = correct_count + excluded.correct_count,
-          total_count = total_count + 1, study_time = study_time + excluded.study_time
-      `, [todayKey(), wasNew ? 1 : 0, wasNew ? 0 : 1, quality >= 3 ? 1 : 0, timeSpent])
-      return { ...updated, historyId: answer.lastInsertRowid }
+          total_count = total_count + 1, study_time = study_time + excluded.study_time,
+          test_new_count = test_new_count + excluded.test_new_count,
+          test_review_count = test_review_count + excluded.test_review_count
+      `, [todayKey(), wasNew ? 1 : 0, wasNew ? 0 : 1, quality >= 3 ? 1 : 0, timeSpent,
+        sessionMode === 'test' && wasNew ? 1 : 0, sessionMode === 'test' && !wasNew ? 1 : 0])
+      return { ...updated, historyId: answer.lastInsertRowid, wasNew }
     })
   }
 
@@ -427,7 +431,7 @@ function createBackend(adapter, {
         FROM words w JOIN vocabularies v ON v.id = w.vocabulary_id
         LEFT JOIN learning_records lr ON lr.word_id = w.id
         WHERE v.is_active = 1 AND COALESCE(lr.is_learned, 0) = 0 ${dedupClause}
-        GROUP BY lower(w.word) ORDER BY COALESCE(w.frequency, 0) DESC, w.id ASC LIMIT ?
+        ${settings.enableCrossVocabDedup === false ? '' : 'GROUP BY lower(w.word)'} ORDER BY COALESCE(w.frequency, 0) DESC, w.id ASC LIMIT ?
       `, [preview.newCount])
       await adapter.run(`INSERT INTO daily_plans (date, planned_new, planned_review) VALUES (?, ?, ?)
         ON CONFLICT(date) DO UPDATE SET planned_new = MAX(planned_new, excluded.planned_new), planned_review = MAX(planned_review, excluded.planned_review)`,

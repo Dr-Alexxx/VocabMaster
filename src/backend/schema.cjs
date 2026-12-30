@@ -82,6 +82,8 @@ const schema = `
     date TEXT NOT NULL UNIQUE,
     new_words_count INTEGER NOT NULL DEFAULT 0,
     review_count INTEGER NOT NULL DEFAULT 0,
+    test_new_count INTEGER NOT NULL DEFAULT 0,
+    test_review_count INTEGER NOT NULL DEFAULT 0,
     correct_count INTEGER NOT NULL DEFAULT 0,
     total_count INTEGER NOT NULL DEFAULT 0,
     study_time INTEGER NOT NULL DEFAULT 0,
