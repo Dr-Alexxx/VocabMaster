@@ -89,11 +89,15 @@ function createBackend(adapter, {
         COUNT(DISTINCT CASE WHEN lr.status = 'mastered' THEN lower(w.word) END) mastered
       FROM words w LEFT JOIN learning_records lr ON lr.word_id = w.id
     `)
-    const weekTime = (await adapter.get("SELECT COALESCE(SUM(study_time), 0) value FROM daily_statistics WHERE date >= date('now','localtime','-6 days')")).value
+    const today = todayKey()
+    const week = await adapter.all('SELECT date, study_time, total_count FROM daily_statistics WHERE date BETWEEN ? AND ?',
+      [addLocalDays(new Date(`${today}T12:00:00`), -6), today])
+    const weekTime = week.reduce((sum, day) => sum + day.study_time, 0)
     return {
       due, newCount, learned: summary.learned || 0, mastered: summary.mastered || 0,
       vocabularyCount: vocabularySummary.total || 0, activeVocabularyCount: vocabularySummary.active || 0,
-      streak: await computeStreak(), weekTime, todayTotal: daily.total_count || 0,
+      streak: await computeStreak(), weekTime, studyDates: week.filter(day => day.total_count > 0).map(day => day.date),
+      todayTotal: daily.total_count || 0,
       todayCorrect: daily.correct_count || 0, todayTime: daily.study_time || 0
     }
   }

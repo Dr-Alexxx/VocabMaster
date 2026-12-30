@@ -1,7 +1,7 @@
 <template>
-  <div class="page stats-page">
+  <div class="page lake-page stats-page">
     <header class="page-header">
-      <div><span class="eyebrow">数据洞察</span><h1>学习统计</h1><p>学习历史按所选范围统计；词库完成度和连续天数显示当前状态。</p></div>
+      <div><h1>学习统计</h1><p>{{ rangeLabel }}共答 {{ data.totals.total || 0 }} 题</p></div>
       <div class="segmented compact-segments" role="group" aria-label="统计时间范围">
         <button v-for="item in periods" :key="item.value" :class="{ active: period === item.value }" @click="changePeriod(item.value)">{{ item.label }}</button>
       </div>
@@ -115,7 +115,7 @@ async function renderCharts() {
       xAxis: { type: 'category', data: days.map((d) => d.date.slice(5)), axisLine: { lineStyle: { color: colors.line } }, axisLabel: { color: colors.text } },
       yAxis: [{ type: 'value', name: '分钟', splitLine: { lineStyle: { color: colors.line } }, axisLabel: { color: colors.text } }, { type: 'value', min: 0, max: 100, name: '%', splitLine: { show: false }, axisLabel: { color: colors.text } }],
       series: [{ name: '学习时长', type: 'bar', barMaxWidth: 18, itemStyle: { color: colors.teal, borderRadius: [3,3,0,0] }, data: days.map((d) => Math.round(d.study_time / 60)) },
-        { name: '正确率', type: 'line', yAxisIndex: 1, smooth: true, symbolSize: 6, lineStyle: { width: 2, color: colors.amber }, itemStyle: { color: colors.amber }, data: days.map((d) => d.total_count ? Math.round(d.correct_count / d.total_count * 100) : null) }] })
+        { name: '正确率', type: 'line', yAxisIndex: 1, smooth: true, showAllSymbol: days.length <= 31, symbolSize: 7, lineStyle: { width: 2, color: colors.amber }, itemStyle: { color: colors.amber }, data: days.map((d) => d.total_count ? Math.round(d.correct_count / d.total_count * 100) : null) }] })
   }
   if (vocabEl.value) {
     const vocab = echarts.init(vocabEl.value); charts.push(vocab)

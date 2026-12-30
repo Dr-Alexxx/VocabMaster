@@ -1,11 +1,13 @@
 <template>
-  <div class="page mistake-page">
+  <div class="page lake-page mistake-page">
     <header class="page-header">
-      <div><span class="eyebrow">薄弱项管理</span><h1>错题本</h1><p>质量评分低于 3 的单词会自动收录，错误 3 次后进入常错本。</p></div>
+      <div><h1>错题本</h1><p>评分低于 3 自动收录，累计错 3 次记为常错词</p></div>
       <button class="primary-btn" :disabled="!items.length" @click="startReview"><Play :size="18" fill="currentColor" />专项复习</button>
     </header>
+    <div class="mistake-filters">
     <div class="segmented compact-segments"><button :class="{ active: tab === 'all' }" @click="changeTab('all')">全部错题 <span>{{ allCount }}</span></button><button :class="{ active: tab === 'frequent' }" @click="changeTab('frequent')">常错词 <span>{{ frequentCount }}</span></button></div>
     <select v-model="reason" class="reason-filter" aria-label="按最近错误原因筛选" @change="load"><option value="">全部原因</option><option value="unmarked">未标注</option><option v-for="(label, key) in reasonLabels" :key="key" :value="key">{{ label }}</option></select>
+    </div>
     <section v-if="loading" class="loading-block">正在读取错题...</section>
     <section v-else-if="items.length" class="mistake-table">
       <div class="table-header"><span>单词</span><span>释义</span><span>错误记录</span><span>最近错误</span><span></span></div>

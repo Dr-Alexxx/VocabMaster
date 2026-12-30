@@ -94,8 +94,8 @@
 
       <section v-else class="study-card choice-card">
         <button class="speak-btn" title="朗读 (P)" @click="speak"><Volume2 :size="20" /></button>
-        <span class="question-label">选择正确释义</span>
-        <h1 class="speak-word" title="点击朗读" @click="speak">{{ currentWord.word }}</h1><p class="phonetic">{{ currentWord.phonetic || ' ' }}</p>
+        <h1 class="speak-word" title="点击朗读" @click="speak">{{ currentWord.word }}</h1>
+        <p class="phonetic">{{ currentWord.phonetic }}</p>
         <div class="choice-grid">
           <button v-for="(option, index) in choices" :key="option" :disabled="Boolean(feedback) || submitting" :class="choiceClass(option)" :title="`${String.fromCharCode(65 + index)} / ${index + 1}`" :aria-keyshortcuts="`${String.fromCharCode(65 + index)} ${index + 1}`" @click="submitChoice(option)">
             <span>{{ String.fromCharCode(65 + index) }}</span><b>{{ option }}</b>

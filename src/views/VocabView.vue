@@ -1,7 +1,7 @@
 <template>
-  <div class="page vocab-page">
+  <div class="page lake-page vocab-page">
     <header class="page-header">
-      <div><span class="eyebrow">内容管理</span><h1>词库管理</h1><p>启用的词库会共同参与每日学习计划。</p></div>
+      <div><h1>词库管理</h1><p>已启用 {{ activeCount }} 个词库，参与每日计划</p></div>
       <div class="vocab-header-actions">
         <button class="secondary-btn" @click="specsOpen = true"><BookText :size="18" />词库制作规范</button>
         <button class="primary-btn" @click="selectImport"><Upload :size="18" />导入词库</button>
@@ -15,7 +15,9 @@
     <section v-if="loading" class="loading-block">正在读取词库...</section>
     <section v-else class="vocab-list">
       <article v-for="vocab in vocabularies" :key="vocab.id" class="vocab-row">
-        <div class="vocab-symbol" :class="vocab.type.toLowerCase()"><BookOpenText :size="23" /></div>
+        <div class="vocab-symbol" :class="vocab.type.toLowerCase()" aria-hidden="true">
+          <BookOpenText :size="24" /><b v-if="vocab.is_default">{{ vocab.type }}</b>
+        </div>
         <div class="vocab-info">
           <div class="vocab-title"><h2>{{ vocab.name }}</h2><span v-if="vocab.is_default" class="system-tag">系统</span></div>
           <p>{{ vocab.description }}</p>

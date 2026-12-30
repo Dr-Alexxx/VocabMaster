@@ -3,5 +3,7 @@ import { createPinia } from 'pinia'
 import App from './App.vue'
 import router from './router/index.js'
 import './assets/styles/global.css'
+import './assets/styles/lake.css'
+import './assets/styles/library.css'
 
 createApp(App).use(createPinia()).use(router).mount('#app')
